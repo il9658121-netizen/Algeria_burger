@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // [Global Safety Net]
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // [Primitives]
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    
+    // Admin check: Identifying admins by their email
+    function isAdmin() { 
+      return isSignedIn() && 
+             (request.auth.token.email == 'ABDOMOF2002@gmail.com' || 
+              request.auth.token.email == 'abdomof2002@gmail.com' || 
+              request.auth.token.email == 'admin@algeria-burger.com' ||
+              request.auth.token.email == 'admin@algeria-burger.dz' ||
+              request.auth.token.email == 'burger@city.dz');
+    }
+
+    // [Validation Blueprints]
+    
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'price', 'category']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+             data.price is number && data.price >= 0 &&
+             data.category is string && data.category.size() > 0 &&
+             (data.get('description', '') is string) &&
+             (data.get('imageUrl', '') is string) &&
+             (data.get('extraOptions', []) is list);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['customerName', 'customerPhone', 'items', 'totalPrice', 'createdAt']) &&
+             data.customerName is string &&
+             data.customerPhone is string &&
+             data.items is list &&
+             data.totalPrice is number;
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll(['name', 'price']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.price is number && data.price >= 0;
+    }
+
+    // [Collections]
+
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow create: if true; // Presentation mode: allow easy ordering
+      allow get, list, update, delete: if isAdmin();
+    }
+
+    match /delivery_locations/{locationId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidLocation(incoming());
+      allow update: if isAdmin() && isValidLocation(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
